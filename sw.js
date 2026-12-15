@@ -1,12 +1,12 @@
 // Cache the public app shell only. Never cache Auth, database requests or maps.
-const CACHE = 'catch-conditions-shell-v153';
+const CACHE = 'catch-conditions-shell-v154';
 const IMAGE_CACHE = 'catch-conditions-fish-mobile-v6';
 // Both styles keep their background illustrations with the public shell.
 const FILES = [
   './',
   './index.html',
-  './style.css?v=151',
-  './app.js?v=153',
+  './style.css?v=154',
+  './app.js?v=154',
   './day-photos.js?v=151',
   './config.js',
   './density.js?v=151',

@@ -2601,7 +2601,7 @@ async function saveManualCatch(event) {
     if(manualCatchState.fixedDate && $("manual-date").value!==manualCatchState.fixedDate)throw Error("This catch belongs to the selected fishing day.");
     const at=manualCatchTime($("manual-date").value,$("manual-time").value);
     const latitude=Number($("manual-latitude").value),longitude=Number($("manual-longitude").value);
-    if($("manual-latitude").value===""||$("manual-longitude").value===""||!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude < -90||latitude > 90||longitude < -180||longitude > 180)throw Error("Choose the catch location on the map or from a recorded spot.");
+    if($("manual-latitude").value===""||$("manual-longitude").value===""||!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude < -90||latitude > 90||longitude < -180||longitude > 180)throw Error("Enter valid latitude and longitude, choose a location on the map, or select a recorded spot.");
     const length=$("manual-length").value===""?null:Number($("manual-length").value);
     if(length!==null&&(!Number.isInteger(length)||length<1||length>1000))throw Error("Enter a length from 1 to 1000 cm, or leave it blank.");
     const trip=trips.find(t=>t.archive_id===$("manual-trip").value);
