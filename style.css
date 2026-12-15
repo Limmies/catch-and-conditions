@@ -6372,3 +6372,13 @@ button.quiet,.text-action { min-height:44px; }
 #manual-trip-fields { border:0; padding:12px 0 0; margin:0; min-width:0; }
 #manual-trip-fields > label { display:block; margin:12px 0; }
 #manual-trip-fields input[type=checkbox] { width:auto; }
+
+/* Phone controls should fit without Safari zooming on focus or double taps. */
+@media (max-width: 600px) {
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { width:100%; min-width:0; touch-action:manipulation; }
+  input,select,textarea { font-size:16px !important; max-width:100%; }
+  button,a,summary,label { touch-action:manipulation; }
+  .leaflet-container { touch-action:none; }
+  main,.page,.dialog-heading { min-width:0; }
+}

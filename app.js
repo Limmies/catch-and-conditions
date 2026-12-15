@@ -2479,9 +2479,40 @@ function manualCatchNearby(latitude,longitude) {
   return manualCatchRows().filter(c=>dayKey(c.caught_at)===$("manual-date").value && L.latLng(latitude,longitude).distanceTo([c.latitude,c.longitude])<=20).sort((a,b)=>new Date(a.caught_at)-new Date(b.caught_at));
 }
 function manualCatchStatus(text,error=false) { $("manual-status").textContent=text;$("manual-status").classList.toggle("error",error); }
+function formatCatchCoordinate(value,latitude) {
+  // Round total minutes first so 59.9995 carries into the next degree.
+  const total=Math.round(Math.abs(value)*60000);
+  const degrees=Math.floor(total/60000),minutes=(total%60000)/1000;
+  const direction=latitude?(value<0?"S":"N"):(value<0?"W":"E");
+  return `${direction} ${String(degrees).padStart(latitude?2:3,"0")}°${minutes.toFixed(3).padStart(6,"0").replace(".",",")}′`;
+}
+function parseCatchCoordinate(value,latitude) {
+  const match=value.trim().toUpperCase().match(/^([NSEW])\s*(\d{1,3})\s*(?:°|\s)\s*(\d{1,2}(?:[.,]\d+)?)\s*['′’]?$/);
+  const example=latitude?"S 34°04,603′":"E 022°47,575′";
+  if(!match || !(latitude?"NS":"EW").includes(match[1]))throw Error(`Use ${example} (degrees and decimal minutes).`);
+  const degrees=Number(match[2]),minutes=Number(match[3].replace(",",".")),limit=latitude?90:180;
+  if(minutes>=60 || degrees>limit || (degrees===limit && minutes!==0))throw Error(`Degrees must be within ${limit}° and minutes below 60.`);
+  return (degrees+minutes/60)*("SW".includes(match[1])?-1:1);
+}
+function updateManualCoordinateEntry() {
+  const values=[];
+  for(const [i,axis] of ["latitude","longitude"].entries()) {
+    const input=$("manual-"+axis+"-entry");
+    input.setCustomValidity("");
+    try {
+      if(!input.value.trim()) {$("manual-"+axis).value="";values.push(null);continue;}
+      const value=parseCatchCoordinate(input.value,i===0);
+      $("manual-"+axis).value=value.toFixed(6);values.push(value);
+    } catch(error) {input.setCustomValidity(error.message);$("manual-"+axis).value="";values.push(null);}
+  }
+  if(values.every(Number.isFinite))setManualCatchLocation(values[0],values[1]);
+}
 function setManualCatchLocation(latitude,longitude,pan=true,suggestTime=true) {
   if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude < -90||latitude > 90||longitude < -180||longitude > 180) return;
   $("manual-latitude").value=latitude.toFixed(6);$("manual-longitude").value=longitude.toFixed(6);
+  for(const [axis,value,isLatitude] of [["latitude",latitude,true],["longitude",longitude,false]]) {
+    const input=$("manual-"+axis+"-entry");input.value=formatCatchCoordinate(value,isLatitude);input.setCustomValidity("");
+  }
   if(manualCatchState.map) {
     if(!manualCatchState.marker) {
       manualCatchState.marker=L.marker([latitude,longitude],{draggable:true}).addTo(manualCatchState.map);
@@ -2561,6 +2592,7 @@ function updateManualCatchContext() {
   if($("manual-latitude").value!==""&&$("manual-longitude").value!=="")setManualCatchLocation(+$("manual-latitude").value,+$("manual-longitude").value,false,false);
 }
 function resetManualCatch() {
+  for(const axis of ["latitude","longitude"])$("manual-"+axis+"-entry").setCustomValidity("");
   manualCatchState.inheritedSetup=null;manualCatchState.confirmedSetup=null;$("manual-confirm-setup").hidden=true;
   manualCatchState.skipSetup=false;$("manual-review").hidden=true;$("manual-skip-setup").hidden=true;
   manualCatchState.generation++;manualCatchState.saving=false;manualCatchState.request=null;manualCatchState.fixedDate=null;manualCatchState.suggestedTime=null;
@@ -2601,7 +2633,7 @@ async function saveManualCatch(event) {
     if(manualCatchState.fixedDate && $("manual-date").value!==manualCatchState.fixedDate)throw Error("This catch belongs to the selected fishing day.");
     const at=manualCatchTime($("manual-date").value,$("manual-time").value);
     const latitude=Number($("manual-latitude").value),longitude=Number($("manual-longitude").value);
-    if($("manual-latitude").value===""||$("manual-longitude").value===""||!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude < -90||latitude > 90||longitude < -180||longitude > 180)throw Error("Enter valid latitude and longitude, choose a location on the map, or select a recorded spot.");
+    if($("manual-latitude").value===""||$("manual-longitude").value===""||!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude < -90||latitude > 90||longitude < -180||longitude > 180)throw Error("Enter both coordinates in degrees and decimal minutes, choose a location on the map, or select a recorded spot.");
     const length=$("manual-length").value===""?null:Number($("manual-length").value);
     if(length!==null&&(!Number.isInteger(length)||length<1||length>1000))throw Error("Enter a length from 1 to 1000 cm, or leave it blank.");
     const trip=trips.find(t=>t.archive_id===$("manual-trip").value);
@@ -4434,7 +4466,8 @@ $("manual-date").onchange=()=>{
   if(manualCatchState.fixedDate)$("manual-date").value=manualCatchState.fixedDate;
   else {
     if(manualCatchState.marker){manualCatchState.map.removeLayer(manualCatchState.marker);manualCatchState.marker=null;}
-    $("manual-latitude").value="";$("manual-longitude").value="";$("manual-nearby").replaceChildren();
+    for(const axis of ["latitude","longitude"]) {$("manual-"+axis).value="";$("manual-"+axis+"-entry").value="";$("manual-"+axis+"-entry").setCustomValidity("");}
+    $("manual-nearby").replaceChildren();
     if($("manual-time").value===manualCatchState.suggestedTime)$("manual-time").value="";
     manualCatchState.suggestedTime=null;$("manual-time-hint").textContent="";
   }
@@ -4443,6 +4476,7 @@ $("manual-date").onchange=()=>{
 $("manual-time").onchange=()=>{manualCatchState.suggestedTime=null;$("manual-time-hint").textContent="";updateManualCatchTrips();};
 $("manual-spot-day").onchange=updateManualCatchContext;
 $("manual-spot").onchange=()=>{const value=$("manual-spot").value;if(value){const [lat,lon]=value.split(",").map(Number);setManualCatchLocation(lat,lon);}};
+for(const axis of ["latitude","longitude"])$("manual-"+axis+"-entry").onchange=updateManualCoordinateEntry;
 for(const id of ["manual-latitude","manual-longitude"])$(id).onchange=()=>{if($("manual-latitude").value!==""&&$("manual-longitude").value!=="")setManualCatchLocation(+$("manual-latitude").value,+$("manual-longitude").value);};
 
 $("manual-confirm-setup").onclick=()=>{manualCatchState.confirmedSetup=manualSetupSignature();$("manual-catch-form").requestSubmit();};
@@ -4476,3 +4510,12 @@ renderCatchPointsMatrix();
 
 $("manual-trip-form").onsubmit=saveManualTrip;
 for(const id of ["manual-trip-mode","manual-trip-start","manual-trip-end","manual-trip-next-day","manual-trip-anglers","manual-trip-lines","manual-trip-activity","manual-trip-link"])$(id).addEventListener("change",previewManualTrip);
+
+// Keep phone page gestures steady; Leaflet retains its own pinch and zoom controls.
+function preventPhonePageZoom(event) {
+  if(!window.matchMedia("(max-width: 600px)").matches || event.target.closest?.(".leaflet-container"))return;
+  if(event.type.startsWith("gesture") || event.touches?.length>1)event.preventDefault();
+}
+document.addEventListener("touchmove",preventPhonePageZoom,{passive:false});
+document.addEventListener("gesturestart",preventPhonePageZoom,{passive:false});
+document.addEventListener("gesturechange",preventPhonePageZoom,{passive:false});

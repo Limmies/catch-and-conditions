@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="vendor/leaflet.css">
     <link rel="stylesheet" href="vendor/MarkerCluster.css">
     <link rel="stylesheet" href="vendor/MarkerCluster.Default.css">
-    <link rel="stylesheet" href="style.css?v=154">
+    <link rel="stylesheet" href="style.css?v=155">
     <script defer src="vendor/supabase.js"></script>
     <script defer src="vendor/leaflet.js"></script>
     <script defer src="vendor/leaflet.markercluster.js"></script>
@@ -27,7 +27,7 @@
     <script defer src="density.js?v=151"></script>
     <script defer src="insights.js?v=151"></script>
     <script defer src="day-photos.js?v=151"></script>
-    <script defer src="app.js?v=154"></script>
+    <script defer src="app.js?v=155"></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -299,8 +299,9 @@
           <label>Show spots from<select id="manual-spot-day"><option value="all">All recorded days</option></select></label>
           <label>Use a recorded spot<select id="manual-spot"></select></label>
           <details class="manual-coordinates" open><summary>Enter coordinates</summary>
-            <p id="manual-coordinate-hint" class="small muted">Use decimal degrees, for example latitude -34.100000 and longitude 23.000000. South and west are negative. Typing both coordinates moves the map pin; choosing on the map fills these fields.</p>
-            <div class="manual-grid"><label>Latitude (°)<input id="manual-latitude" type="number" step="any" min="-90" max="90" placeholder="-34.100000" aria-describedby="manual-coordinate-hint"></label><label>Longitude (°)<input id="manual-longitude" type="number" step="any" min="-180" max="180" placeholder="23.000000" aria-describedby="manual-coordinate-hint"></label></div>
+            <p id="manual-coordinate-hint" class="small muted">Use degrees and decimal minutes, as in ActiveCaptain: S 34°04,603′ and E 022°47,575′. A comma or dot is accepted for decimal minutes. Enter both coordinates or choose on the map.</p>
+            <div class="manual-grid"><label>Latitude (N / S)<input id="manual-latitude-entry" type="text" placeholder="S 34°04,603′" autocomplete="off" spellcheck="false" aria-describedby="manual-coordinate-hint"></label><label>Longitude (E / W)<input id="manual-longitude-entry" type="text" placeholder="E 022°47,575′" autocomplete="off" spellcheck="false" aria-describedby="manual-coordinate-hint"></label></div>
+            <input id="manual-latitude" type="number" step="any" min="-90" max="90" hidden><input id="manual-longitude" type="number" step="any" min="-180" max="180" hidden>
           </details>
           <div id="manual-map" aria-label="Choose catch location" role="region"></div>
           <div id="manual-nearby" aria-live="polite"></div>
