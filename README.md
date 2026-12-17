@@ -305,3 +305,21 @@ Shell v150: Days → Adjust trip offers Add trip manually when no completed trip
 Manual trips with no classified activity show a display-only fishing/travel estimate and catches per fishing hour. The latest earlier trip of the same fishing type with at least 90% classified coverage supplies the proportions. Without one, the stated assumption is 80% fishing / 20% travel offshore, or all fishing for shore trips. Estimates do not alter saved activity or enter spot/session rankings.
 
 Add Fish starts its spot browser on the selected catch day, with all-days and individual-day choices still available. Consecutive successful entries in the current signed-in page reuse species, length, coordinates and fishing setup, separately for shore and offshore. Catch time is entered afresh. Reusing unchanged setup requires confirmation; edits can replace it. Failed/cancelled entries do not replace the remembered defaults, which clear on sign-out.
+
+
+## Download catches
+
+In Days, expand a day and choose **Download** beside **Add fish**. Choose **This
+day** or **All logged catches** to save a CSV for Excel or Numbers. Downloads
+include all species and fishing types regardless of the page filters. They are
+available after the journal has finished loading its catches.
+
+Each fish has its species, length in cm (blank if unknown), local catch date and
+time, fishing type, size status and available length-based age estimate. Times
+include the journal time zone. Rows marked **Species total** and **Overall total**
+at the end give fish, size, undersized and unknown-size counts. Filter **Row type**
+to **Catch** when analysing individual fish so summary totals are not counted twice.
+Size uses the journal's existing length benchmarks. Unknown lengths or missing
+benchmarks remain unknown. Ages are approximate; unsupported species and lengths
+outside the supported growth range show a reason instead of an invented age.
+Exports are created in your browser for the signed-in owner, with no public link.

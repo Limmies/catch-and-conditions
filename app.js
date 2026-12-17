@@ -220,6 +220,7 @@ function loginMessage(text, error = false) {
   $("login-status").classList.toggle("error", error);
 }
 function resetPrivateView() {
+  resetCatchDownload();
   resetManualCatch();
   manualCatchDefaults.clear();
   resetTripEditor();
@@ -3042,6 +3043,66 @@ function competitionBreakdownHTML(score,settings,date) {
   return `<details class="day-points-breakdown competition-breakdown" data-disclosure="competition:${esc(date)}"><summary>Competition Points breakdown</summary><p>Biggest ${score.anglers?2*score.anglers:"2 × anglers"} fish per species across the group. Selected weight × represented species ÷ anglers. This follows the current filters.</p><label>Competition anglers <input data-competition-anglers type="number" min="1" max="50" step="1" value="${score.anglers||""}" placeholder="Enter anglers"></label><p class="small muted">${settings.override?"Using your competition count, saved on this browser.":score.anglers?"Using the recorded trip angler count. You can correct it here; changes are saved on this browser.":"Enter the number of anglers; trip effort is missing or varies. Saved on this browser."}</p><p class="small muted">Your two-fish competition cap replaces bag limits for this score. Size benchmarks do not check seasons, areas or whether a fish may legally be kept.</p>${score.points===null?'<p>Set the angler count to calculate points.</p>':`<p><strong>${score.kg.toFixed(2)} kg × ${score.speciesCount} species ÷ ${score.anglers} anglers = ${score.points.toFixed(2)} points</strong></p>`}<div class="table-wrap"><table><thead><tr><th>Species</th><th>Fish selected</th><th>Estimated kg</th></tr></thead><tbody>${score.breakdown.map(g=>`<tr><th scope="row">${esc(species[g.id]?.[0]||g.id)}</th><td>${g.chosen.length} / ${g.eligible}</td><td>${g.kg.toFixed(2)}</td></tr>`).join("")}</tbody></table></div>${score.breakdown.filter(g=>g.chosen.length).map(g=>`<p class="small">${esc(species[g.id]?.[0]||g.id)}: ${g.chosen.map(f=>`${f.catch.raw_payload.length_cm} cm ≈ ${f.kg.toFixed(2)} kg`).join("; ")}</p>`).join("")}<p class="small muted">${score.undersized} undersized fish excluded. ${score.missing} fish lack a length or supported weight estimate${score.missing?"; score is provisional and may change when details are added":""}. Weights assume total length (snout to tail tip), and are estimates, never measured weights.</p><details><summary>Weight estimate sources</summary><p class="small"><a href="${weightProfileSource}" target="_blank" rel="noopener">ORI linefish research profiles</a>; <a href="${fishWeightModels.dageraad.source}" target="_blank" rel="noopener">FishBase Dageraad model</a>; <a href="${esc(fishWeightModels.atlantic_bonito.source)}" target="_blank" rel="noopener">FishBase Atlantic Bonito model</a>. Shark identity and See Baber total-to-fork conversion are insufficient for reliable estimates. ${fishWeightVersion}.</p></details></details>`;
 }
 
+// Owner-only, in-browser export: no upload, public link or stored export copy.
+const catchDownloadState={date:null};
+function catchDownloadRows(date=null) {
+  return uniqueRecords(catches).filter(c=>c.species_id!=="no_bite"&&(!c.record_kind||c.record_kind==="catch")&&(!date||dayKey(c.caught_at)===date))
+    .slice().sort((a,b)=>nameOf(a).localeCompare(nameOf(b))||Date.parse(a.caught_at)-Date.parse(b.caught_at)||String(a.archive_id||"").localeCompare(String(b.archive_id||"")));
+}
+function catchCSVCell(value) {
+  let text=String(value??"");
+  // A recorded label must remain text when opened in a spreadsheet.
+  if(typeof value==="string"&&(/^[\s]*[=+@-]/.test(text)||/^[\t\r\n]/.test(text)))text="'"+text;
+  return '"'+text.replaceAll('"','""')+'"';
+}
+function buildCatchDownload(date=null) {
+  const rows=catchDownloadRows(date),groups=new Map();
+  const total={total:0,size:0,undersize:0,unknown:0};
+  const table=[["Row type","Species","Catch date","Catch time","Time zone","Fishing type","Length (cm)","Size status","Size benchmark (cm)","Estimated age (years)","Age estimate notes","Fish count","Size count","Undersized count","Unknown size count"]];
+  const clock=new Intl.DateTimeFormat("en-GB",{timeZone:config.timezone,hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+  for(const c of rows) {
+    const status=catchSizeClass(c),age=estimateFishAge(c),cm=c.raw_payload?.length_cm;
+    if(!groups.has(c.species_id))groups.set(c.species_id,{name:nameOf(c),total:0,size:0,undersize:0,unknown:0});
+    for(const summary of [total,groups.get(c.species_id)]){summary.total++;summary[status]++;}
+    table.push(["Catch",nameOf(c),dayKey(c.caught_at),clock.format(new Date(c.caught_at)),config.timezone,recordFishingMode(c)==="shore"?"Shore":"Offshore",Number.isFinite(cm)&&cm>0?cm:"",status==="size"?"Size":status==="undersize"?"Undersized":"Unknown",oriMinimumLengthsCm[c.species_id]??"",age.years===null?"":Number(age.years.toFixed(1)),age.years===null?age.reason:`Approximate, length-based (${fishAgeVersion})`,1,status==="size"?1:0,status==="undersize"?1:0,status==="unknown"?1:0]);
+  }
+  for(const summary of groups.values())table.push(["Species total",summary.name,"","","","","","","","","",summary.total,summary.size,summary.undersize,summary.unknown]);
+  table.push(["Overall total","All species","","","","","","","","","",total.total,total.size,total.undersize,total.unknown]);
+  return {csv:"\uFEFF"+table.map(row=>row.map(catchCSVCell).join(",")).join("\r\n")+"\r\n",total};
+}
+function triggerCatchDownload(csv,filename) {
+  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+  const url=URL.createObjectURL(blob),link=document.createElement("a");
+  link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();
+  // Safari needs the blob to remain available while handing off the download.
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function resetCatchDownload() {
+  catchDownloadState.date=null;$("catch-download").close();$("catch-download-status").textContent="";
+}
+function openCatchDownload(date) {
+  if(!session)return;
+  catchDownloadState.date=date;
+  const day=catchDownloadRows(date).length,all=catchDownloadRows().length;
+  $("catch-download-day").textContent=`This day (${day} fish)`;
+  $("catch-download-all").textContent=`All logged catches (${all} fish)`;
+  $("catch-download-day").disabled=!catchesLoaded||!day;
+  $("catch-download-all").disabled=!catchesLoaded||!all;
+  $("catch-download-date").textContent=dateLabel(date+"T12:00:00Z");
+  $("catch-download-status").textContent=catchesLoaded?"":"Wait for catches to finish loading, then reopen Download.";
+  $("catch-download").showModal();
+}
+function downloadLoggedCatches(date=null) {
+  if(!session||!catchesLoaded)return;
+  try {
+    const report=buildCatchDownload(date);
+    if(!report.total.total){$("catch-download-status").textContent="No catches to download.";return;}
+    const filename=`catch-and-conditions-${date||"all-catches-"+dayKey(new Date())}.csv`;
+    triggerCatchDownload(report.csv,filename);
+    $("catch-download-status").textContent=`Downloaded ${report.total.total} fish: ${report.total.size} size, ${report.total.undersize} undersized, ${report.total.unknown} unknown size.`;
+  } catch(error) {$("catch-download-status").textContent="Download could not be started. Try again.";}
+}
+
 function renderDays(tripRows = diaryTripRows()) {
   dayPhotoObserver?.disconnect();
   void loadDayPhotos();
@@ -3112,7 +3173,12 @@ function renderDays(tripRows = diaryTripRows()) {
     const addFish=document.createElement("button");
     addFish.type="button";addFish.className="quiet day-add-fish";addFish.textContent="Add fish";
     addFish.onclick=()=>openManualCatch(key);
-    section.querySelector(".day-summary").append(addFish);
+    const download=document.createElement("button");
+    download.type="button";download.className="quiet day-download";download.textContent="Download";
+    download.setAttribute("aria-label",`Download catches for ${dateLabel(key+"T12:00:00Z")}`);
+    download.onclick=()=>openCatchDownload(key);
+    const catchActions=document.createElement("div");catchActions.className="day-catch-actions";
+    catchActions.append(addFish,download);section.querySelector(".day-summary").append(catchActions);
     const adjust=document.createElement("button");adjust.type="button";adjust.className="quiet day-adjust-trip";adjust.textContent="Adjust trip time";adjust.onclick=()=>openTripEditor(key);actions.append(adjust);
     actions.append(weather);
     photoPanel.querySelector(".day-photo-actions").insertBefore(rate, photoPanel.querySelector(".day-photo-remove"));
@@ -4519,3 +4585,8 @@ function preventPhonePageZoom(event) {
 document.addEventListener("touchmove",preventPhonePageZoom,{passive:false});
 document.addEventListener("gesturestart",preventPhonePageZoom,{passive:false});
 document.addEventListener("gesturechange",preventPhonePageZoom,{passive:false});
+
+$("catch-download-close").onclick=resetCatchDownload;
+$("catch-download").addEventListener("cancel",event=>{event.preventDefault();resetCatchDownload();});
+$("catch-download-day").onclick=()=>{if(catchDownloadState.date)downloadLoggedCatches(catchDownloadState.date);};
+$("catch-download-all").onclick=()=>downloadLoggedCatches();

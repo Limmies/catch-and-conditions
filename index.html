@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="vendor/leaflet.css">
     <link rel="stylesheet" href="vendor/MarkerCluster.css">
     <link rel="stylesheet" href="vendor/MarkerCluster.Default.css">
-    <link rel="stylesheet" href="style.css?v=155">
+    <link rel="stylesheet" href="style.css?v=156">
     <script defer src="vendor/supabase.js"></script>
     <script defer src="vendor/leaflet.js"></script>
     <script defer src="vendor/leaflet.markercluster.js"></script>
@@ -27,7 +27,7 @@
     <script defer src="density.js?v=151"></script>
     <script defer src="insights.js?v=151"></script>
     <script defer src="day-photos.js?v=151"></script>
-    <script defer src="app.js?v=155"></script>
+    <script defer src="app.js?v=156"></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -280,6 +280,14 @@
         <p id="trip-edit-review" hidden><span id="trip-edit-review-text"></span></p><button type="button" id="trip-edit-skip-setup" class="quiet" hidden>Skip missing details and save</button>
         <button type="submit">Save trip time</button>
       </fieldset><p id="trip-edit-status" role="status" aria-live="polite"></p></form>
+    </dialog>
+    <dialog id="catch-download" aria-labelledby="catch-download-title">
+      <div class="dialog-heading"><h2 id="catch-download-title">Download catches</h2><button type="button" id="catch-download-close" class="quiet" aria-label="Close download catches">Close</button></div>
+      <p id="catch-download-date" class="small muted"></p>
+      <p>A CSV for Excel or Numbers, with each fish’s species, length, catch date and time, size status and available age estimate. Species and overall totals are at the end.</p>
+      <div class="catch-download-actions"><button type="button" id="catch-download-day">This day</button><button type="button" id="catch-download-all" class="quiet">All logged catches</button></div>
+      <p class="small muted">Includes all species and fishing types, regardless of page filters. Times use your journal time zone. Size status follows the journal’s length benchmarks; missing lengths or benchmarks stay unknown. Ages are approximate estimates from length, available only for supported species.</p>
+      <p id="catch-download-status" class="small" role="status" aria-live="polite"></p>
     </dialog>
     <dialog id="manual-catch" aria-labelledby="manual-title">
       <div class="dialog-heading"><h2 id="manual-title">Add a fish</h2><button type="button" class="quiet" id="manual-close" aria-label="Close add fish">Close</button></div>

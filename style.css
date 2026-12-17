@@ -6316,7 +6316,7 @@ button.quiet,.text-action { min-height:44px; }
 @media(max-width:480px) { .manual-grid { grid-template-columns:minmax(0,1fr); } }
 
 /* The catch action belongs alongside the expanded day's species summary. */
-.day-summary .day-add-fish { margin:0 0 0 auto; min-height:40px; padding:7px 12px; font:600 13px/1.4 system-ui,sans-serif; white-space:nowrap; }
+.day-summary .day-add-fish,.day-summary .day-download { margin:0; min-height:40px; padding:7px 12px; font:600 13px/1.4 system-ui,sans-serif; white-space:nowrap; }
 #manual-date-field[hidden] { display:none; }
 #trip-edit { width:min(680px,calc(100% - 24px)); max-height:calc(100dvh - 24px); padding:20px; overflow:auto; box-sizing:border-box; background:#fff8e5; }
 #trip-edit fieldset { min-width:0; margin:0; padding:0; border:0; }
@@ -6382,3 +6382,12 @@ button.quiet,.text-action { min-height:44px; }
   .leaflet-container { touch-action:none; }
   main,.page,.dialog-heading { min-width:0; }
 }
+
+.day-catch-actions { display:flex; flex-wrap:wrap; gap:8px; margin-left:auto; padding-top:4px; }
+#catch-download { width:min(560px,calc(100% - 24px)); max-height:calc(100dvh - 24px); overflow:auto; padding:20px; border:1px solid #b9b29a; border-radius:10px; background:#fff8e5; color:var(--ink); }
+#catch-download::backdrop { background:#1b3028a6; }
+#catch-download .dialog-heading { position:static; gap:12px; padding:0 0 12px; }
+#catch-download-title { font-size:24px; margin:0; }
+.catch-download-actions { display:flex; flex-wrap:wrap; gap:10px; margin:16px 0; }
+.catch-download-actions button { flex:1 1 180px; padding:10px 12px; }
+@media(max-width:480px) { #catch-download { padding:14px; }#catch-download-title { font-size:21px; }.day-catch-actions { width:100%; margin-left:0; } }
