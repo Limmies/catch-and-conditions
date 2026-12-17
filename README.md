@@ -41,7 +41,7 @@ The journal refreshes on returning, reconnecting and every minute while visible.
 
 Conditions are collected automatically in Supabase every five minutes, in batches of five catches. The collector backfills older catches and retries provider failures. Catch details and Days show weather at the catch time and location, moon illumination, available marine estimates and a versioned three-fish heuristic. The heuristic is uncalibrated and is not Windy’s score or a bite probability. Missing marine measurements stay unavailable. Record observations to save clarity, measured temperature, local tide/current and notes separately from estimates. Owner-only insertion policies restrict observations; automatic provider snapshots are writable only by the server.
 
-Pinned local libraries: Supabase JS 2.57.4 (MIT), Leaflet 1.9.4 (BSD-2-Clause), Leaflet.markercluster 1.5.3 (MIT). Licenses are in `vendor/`. Map attribution: © OpenStreetMap contributors.
+Pinned local libraries: Supabase JS 2.120.1 (MIT), Leaflet 1.9.4 (BSD-2-Clause), Leaflet.markercluster 1.5.3 (MIT). Licenses are in `vendor/`. Map attribution: © OpenStreetMap contributors.
 
 Catch and day conditions include an illustrated moon, estimated sky conditions from saved rain/cloud/visibility data, and a Celsius temperature gauge when units are recorded. Full measurements expand below the visuals. Species uses one table with images, count bars, totals and share.
 
@@ -323,3 +323,29 @@ Size uses the journal's existing length benchmarks. Unknown lengths or missing
 benchmarks remain unknown. Ages are approximate; unsupported species and lengths
 outside the supported growth range show a reason instead of an invented age.
 Exports are created in your browser for the signed-in owner, with no public link.
+
+## Opening the journal
+
+Saved sign-in sessions now restore through an explicit session read as well as
+Auth notifications. Refresh-first events open the journal; duplicate events do
+not rebuild an open page. Slow catch loading leaves the journal shell visible.
+A stalled restore offers an in-page **Try again**, preserving entered credentials.
+Owner checks and private database policies still apply.
+
+The official vendored `@supabase/supabase-js` UMD bundle is pinned to 2.120.1.
+It was copied from the npm distribution after verifying its registry SHA-512
+integrity; its MIT license is in `vendor/SUPABASE-LICENSE`. Keep upstream bytes
+intact (including whitespace inside its JavaScript strings).
+
+## Removing a fish
+
+Open an individual fish from the map or Days, choose **Remove fish**, then confirm
+with **Remove fish**, or cancel with **Keep fish**. Confirmed removal excludes that
+catch from the map, journal counts, points, species totals and downloads. An
+**Undo removal** control restores the last removed fish during the current session.
+The original archived record remains private, and retrying an original watch
+upload cannot recreate a removed catch. Trip effort is retained.
+
+The database migration `20261217130652_catch_removal.sql` introduces an
+owner-checked removal/restore RPC and private request history. It was applied
+before publishing this UI on 17 December 2026.

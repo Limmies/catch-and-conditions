@@ -19,15 +19,15 @@
     <link rel="stylesheet" href="vendor/leaflet.css">
     <link rel="stylesheet" href="vendor/MarkerCluster.css">
     <link rel="stylesheet" href="vendor/MarkerCluster.Default.css">
-    <link rel="stylesheet" href="style.css?v=156">
-    <script defer src="vendor/supabase.js"></script>
+    <link rel="stylesheet" href="style.css?v=157">
+    <script defer src="vendor/supabase.js?v=157"></script>
     <script defer src="vendor/leaflet.js"></script>
     <script defer src="vendor/leaflet.markercluster.js"></script>
     <script defer src="config.js"></script>
     <script defer src="density.js?v=151"></script>
     <script defer src="insights.js?v=151"></script>
     <script defer src="day-photos.js?v=151"></script>
-    <script defer src="app.js?v=156"></script>
+    <script defer src="app.js?v=157"></script>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -70,6 +70,7 @@
           </details>
         </div>
         <p id="status" role="status" class="muted"></p>
+        <p id="fish-remove-notice" role="status" hidden><span id="fish-remove-notice-text"></span> <button type="button" id="fish-remove-undo" class="quiet">Undo removal</button></p>
         <div class="overview">
           <div><span>Catches</span><strong id="catch-count">0</strong></div>
           <div><span>Species</span><strong id="species-count">0</strong></div>
@@ -156,7 +157,7 @@
 </div>
             </section>
 
-            
+
 
             <section class="home-chapter home-next" aria-labelledby="home-next-title">
               <article class="home-letter"><span class="home-kicker">The long-term goal</span><h2 id="home-next-title">Build the knowledge we wish we had today.</h2><p>Over years of fishing, I want to learn which species to target, where and when to go, and what bait or technique to use. The plan is to keep recording, comparing and testing—learning from quiet days as well as successful ones.</p><a class="text-action" href="#insights">See what we’re learning →</a></article>
@@ -242,6 +243,13 @@
       <div
         class="dialog-heading"><span id="detail-label" class="eyebrow">CATCH DETAILS</span><button id="close-detail" class="quiet" aria-label="Close details">Close</button></div>
       <div id="detail-body"></div>
+    </dialog>
+    <dialog id="fish-remove" aria-labelledby="fish-remove-title" aria-describedby="fish-remove-context fish-remove-description">
+      <h2 id="fish-remove-title">Remove this fish?</h2>
+      <p id="fish-remove-context"></p>
+      <p id="fish-remove-description">This removes the catch from your map, journal, species totals and downloads. You can undo it after removal.</p>
+      <div class="catch-actions"><button type="button" id="fish-remove-cancel" class="quiet" autofocus>Keep fish</button><button type="button" id="fish-remove-confirm" class="danger">Remove fish</button></div>
+      <p id="fish-remove-status" role="status" aria-live="polite"></p>
     </dialog>
     <dialog id="fish-edit" aria-labelledby="fish-edit-title">
       <div class="dialog-heading"><h2 id="fish-edit-title">Edit fish</h2><button type="button" class="quiet" id="fish-edit-close">Close</button></div>

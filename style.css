@@ -6391,3 +6391,11 @@ button.quiet,.text-action { min-height:44px; }
 .catch-download-actions { display:flex; flex-wrap:wrap; gap:10px; margin:16px 0; }
 .catch-download-actions button { flex:1 1 180px; padding:10px 12px; }
 @media(max-width:480px) { #catch-download { padding:14px; }#catch-download-title { font-size:21px; }.day-catch-actions { width:100%; margin-left:0; } }
+
+.catch-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+button.danger { color:#9b2925; border-color:#bc6c62; }
+button.danger:focus-visible { outline:3px solid #9b2925; outline-offset:3px; }
+#fish-remove { width:min(460px,calc(100% - 24px)); box-sizing:border-box; padding:22px; background:#fff8e5; }
+#fish-remove h2 { margin-top:0; }
+#fish-remove-notice { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+#fish-remove-notice[hidden] { display:none; }

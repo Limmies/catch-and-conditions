@@ -207,7 +207,7 @@ function message(text, error = false, kind = "load") {
 }
 function finishLoginRestore() {
   $("login").removeAttribute("data-restoring");
-  $("login-button").disabled = !client;
+  $("login-button").disabled = !client || $("login-form").getAttribute("aria-busy")==="true";
 }
 function hideLoginPassword() {
   $("password").type = "password";
@@ -221,6 +221,7 @@ function loginMessage(text, error = false) {
 }
 function resetPrivateView() {
   resetCatchDownload();
+  resetFishRemoval();
   resetManualCatch();
   manualCatchDefaults.clear();
   resetTripEditor();
@@ -282,14 +283,16 @@ function resetPrivateView() {
   lastRefreshAt = 0;
 }
 async function setSession(next) {
-  // Supabase may emit SIGNED_IN again on focus. Do not rebuild the journal.
-  if (next && session?.user.id === next.user.id) {
-    session = next;
-    return;
-  }
   if (!next) {
+    const hadPrivateView=!!session||!$("journal").hidden;
     session = null;
-    resetPrivateView();
+    if(hadPrivateView)resetPrivateView();
+    else {
+      const restoring=$("login").hasAttribute("data-restoring");
+      $("login").hidden=false;$("app-loading").hidden=true;$("signout").hidden=true;
+      finishLoginRestore();
+      if(restoring)loginMessage("Sign in to open your fishing journal.");
+    }
     return;
   }
   if (config.ownerId && next.user.id !== config.ownerId) {
@@ -299,17 +302,22 @@ async function setSession(next) {
     loginMessage("This account is not the owner of this fishing journal.", true);
     return;
   }
+  const sameOwner=session?.user.id===next.user.id;
+  const wasHidden=$("journal").hidden;
   session = next;
   $("login").hidden = true;
-  $("app-loading").hidden = false;
   $("password").value = "";
   // Open every page immediately; slow data requests must not hide the app.
   $("app-loading").hidden = true;
   $("journal").hidden = false;
   $("signout").hidden = false;
   finishLoginRestore();
+  $("login-status").textContent="";$("login-status").classList.remove("error");
+  // Refresh events can arrive before INITIAL_SESSION. Always repair the view,
+  // while leaving an already open journal and unsaved forms in place.
+  if(sameOwner&&!wasHidden)return;
   route();
-  await refreshJournal();
+  if(!sameOwner||!catchesLoaded)await refreshJournal();
   if (session?.user.id !== next.user.id) return;
   $("app-loading").hidden = true;
   $("journal").hidden = false;
@@ -2660,6 +2668,7 @@ async function saveManualCatch(event) {
     if(generation!==manualCatchState.generation||session?.user.id!==owner)return;
     if(error)throw error;
     if(!data?.archive_id)throw Error("The save could not be confirmed. Retry to check the same catch safely.");
+    if(data.record_kind&&data.record_kind!=="catch")throw Object.assign(Error("This catch was removed. Close Add fish and refresh the journal."),{code:"22023"});
     manualCatchDefaults.set(owner+":"+payload.p_fishing_mode,{
       species:payload.p_species,length:payload.p_length_cm,latitude:payload.p_latitude,longitude:payload.p_longitude,
       position:payload.p_position_method,tackle:payload.p_tackle_method
@@ -2916,6 +2925,51 @@ async function saveFishEdit(event) {
     if(generation!==fishEditState.generation||session?.user.id!==owner)return;
     fishEditState.saving=false;$("fish-edit-fields").disabled=false;$("fish-edit-close").disabled=false;
     $("fish-edit-status").textContent=["22023","40001","23505"].includes(error.code)?error.message:"Save could not be confirmed. Your changes are kept; retry safely when connected.";
+  }
+}
+
+// Removal is archived on the server, so watch retries cannot recreate a removed fish.
+const fishRemovalState={fish:null,request:null,saving:false,generation:0,undo:null};
+function resetFishRemoval(clearUndo=true) {
+  fishRemovalState.generation++;fishRemovalState.fish=null;fishRemovalState.request=null;fishRemovalState.saving=false;
+  $("fish-remove").close();$("fish-remove-confirm").disabled=false;$("fish-remove-cancel").disabled=false;$("fish-remove-undo").disabled=false;$("fish-remove-status").textContent="";
+  if(clearUndo){fishRemovalState.undo=null;$("fish-remove-notice").hidden=true;}
+}
+function openFishRemoval(c) {
+  if(!session||!c.archive_id||c.species_id==="no_bite"||fishRemovalState.saving)return;
+  resetFishRemoval(false);fishRemovalState.fish=c;fishRemovalState.request=crypto.randomUUID();
+  $("fish-remove-context").textContent=`${nameOf(c)} · ${Number.isInteger(c.raw_payload?.length_cm)?c.raw_payload.length_cm+" cm · ":""}${dateLabel(c.caught_at)} · ${timeLabel(c.caught_at)}`;
+  $("details").close();$("fish-remove").showModal();$("fish-remove-cancel").focus();
+}
+async function setFishRemoved(removed) {
+  if(!session||fishRemovalState.saving)return;
+  const action=removed?{fish:fishRemovalState.fish,request:fishRemovalState.request}:fishRemovalState.undo;
+  if(!action?.fish)return;
+  const c=action.fish,owner=session.user.id,generation=fishRemovalState.generation;
+  fishRemovalState.saving=true;$("fish-remove-confirm").disabled=true;$("fish-remove-cancel").disabled=true;$("fish-remove-undo").disabled=true;
+  const status=removed?$("fish-remove-status"):$("fish-remove-notice-text");status.textContent=removed?"Removing fish…":"Restoring fish…";
+  try {
+    const {data,error}=await client.rpc("set_fishing_catch_removed",{p_request_id:action.request,p_catch_archive_id:c.archive_id,p_expected_revision:c.journal_revision||0,p_removed:removed});
+    if(generation!==fishRemovalState.generation||session?.user.id!==owner)return;
+    if(error)throw error;
+    if(data?.archive_id!==c.archive_id)throw Error("Change could not be confirmed.");
+    if(data.record_kind!==(removed?"removed_catch":"catch"))throw Object.assign(Error("This fish changed. Refresh the journal and reopen the fish."),{code:"40001"});
+    // Let any older read finish before applying the acknowledged change locally.
+    while($("refresh").disabled&&generation===fishRemovalState.generation&&session?.user.id===owner)await new Promise(resolve=>setTimeout(resolve,100));
+    if(generation!==fishRemovalState.generation||session?.user.id!==owner)return;
+    catches=catches.filter(row=>row.archive_id!==c.archive_id);
+    if(!removed)catches=uniqueRecords([data,...catches]);
+    trips=trips.map(t=>t.device_id===c.device_id&&t.watch_trip_id===c.watch_trip_id?{...t,fishing_sessions:[]}:t);
+    resetFishRemoval();render();
+    if(removed){
+      fishRemovalState.undo={fish:data,request:crypto.randomUUID()};$("fish-remove-notice-text").textContent="Fish removed from your journal.";$("fish-remove-notice").hidden=false;
+    }else message("Fish restored to your journal.");
+    void refreshJournal();
+  }catch(error){
+    if(generation!==fishRemovalState.generation||session?.user.id!==owner)return;
+    status.textContent=["22023","40001","23505","42501"].includes(error.code)?error.message:"Change could not be confirmed. Retry safely when connected.";
+  }finally{
+    if(generation===fishRemovalState.generation&&session?.user.id===owner){fishRemovalState.saving=false;$("fish-remove-confirm").disabled=false;$("fish-remove-cancel").disabled=false;$("fish-remove-undo").disabled=false;}
   }
 }
 
@@ -4122,7 +4176,7 @@ async function showDetail(c) {
     scientificCaption(c.species_id)
   }<p class="muted">${esc(dateLabel(c.caught_at))} · ${
     esc(timeLabel(c.caught_at))
-  }</p><div class="catch-edit-toolbar">${fishStatusHTML(c)}<button type="button" id="edit-current-fish" class="quiet">Edit fish</button></div><dl class="detail-grid catch-primary">${
+  }</p><div class="catch-edit-toolbar">${fishStatusHTML(c)}<span class="catch-actions"><button type="button" id="edit-current-fish" class="quiet">Edit fish</button><button type="button" id="remove-current-fish" class="quiet danger">Remove fish</button></span></div><dl class="detail-grid catch-primary">${
     field(
       "Fish length",
       Number.isInteger(c.raw_payload?.length_cm) ? `${c.raw_payload.length_cm} cm` : null,
@@ -4137,6 +4191,7 @@ async function showDetail(c) {
     esc(c.catch_id)
   }</p>${c.journal_revision?`<p class="small muted">Corrected in journal · revision ${esc(c.journal_revision)}. Original uploaded values retained.</p>`:""}</details><div id="conditions" class="condition"><h3>Conditions</h3><p class="muted">Checking saved conditions…</p></div>`;
   $("edit-current-fish").onclick=()=>openFishEditor(c);
+  $("remove-current-fish").onclick=()=>openFishRemoval(c);
   upgradeFishPortrait(c.species_id);
   if (!$("details").open) $("details").showModal();
   $("details").scrollTop = 0;
@@ -4333,14 +4388,14 @@ $("login-form").onsubmit = async (event) => {
   $("login-form").setAttribute("aria-busy", "true");
   loginMessage("Signing in…");
   try {
-    const { data, error } = await client.auth.signInWithPassword({
+    const { data, error } = await authDeadline(client.auth.signInWithPassword({
       email: $("email").value.trim(), password: $("password").value,
-    });
+    }));
     if (error) throw error;
     if (!data?.session) throw new Error("No session returned");
     $("login-button").textContent = "Opening journal…";
     document.activeElement?.blur();
-    await setSession(data.session);
+    applyJournalSession(data.session);
   } catch (error) {
     const text = error?.code === "invalid_credentials"
       ? "That email or password didn’t match. Please try again."
@@ -4361,6 +4416,73 @@ $("login-form").onsubmit = async (event) => {
     hideLoginPassword();
   }
 };
+const journalAuth={epoch:0,request:null,latestRequest:null,subscription:null,sessionSeen:false,pendingPositive:false};
+function authDeadline(promise,timeout=10000) {
+  let timer;
+  return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{
+    timer=setTimeout(()=>{const error=new Error("Sign-in connection timed out");error.name="TimeoutError";reject(error);},timeout);
+  })]).finally(()=>clearTimeout(timer));
+}
+function showLoginRecovery() {
+  finishLoginRestore();
+  loginMessage("Couldn't reconnect yet. Try again or sign in below.");
+  const retry=document.createElement("button");retry.type="button";retry.className="quiet";
+  retry.textContent="Try again";retry.onclick=()=>void restoreJournalSession();
+  $("login-status").append(" ",retry);
+}
+function applyJournalSession(next) {
+  // Never await data or another auth operation inside an auth-state callback.
+  void setSession(next).catch(()=>{
+    if(!session||$("journal").hidden)showLoginRecovery();
+    else message("Your journal is open. Tap Refresh to retry loading catches.",true);
+  });
+}
+function restoreJournalSession(timeout=10000) {
+  const authClient=client;
+  if(!authClient?.auth?.getSession)return Promise.resolve();
+  if(journalAuth.request?.client===authClient)return journalAuth.request.promise;
+  const request={client:authClient,epoch:journalAuth.epoch,promise:null};
+  journalAuth.request=journalAuth.latestRequest=request;
+  const current=()=>client===authClient&&journalAuth.epoch===request.epoch&&journalAuth.latestRequest===request;
+  const reading=Promise.resolve().then(()=>authClient.auth.getSession()).then(({data,error})=>{
+    if(!current())return;
+    if(error)throw error;
+    const next=data?.session||null;
+    if(!next&&journalAuth.pendingPositive)return;
+    journalAuth.sessionSeen=!!next;applyJournalSession(next);
+  });
+  request.promise=authDeadline(reading,timeout).catch(()=>{
+    if(current()&&(!session||$("journal").hidden))showLoginRecovery();
+  }).finally(()=>{if(journalAuth.request===request)journalAuth.request=null;});
+  return request.promise;
+}
+function handleJournalAuthEvent(authClient,event,next) {
+  if(client!==authClient||!["SIGNED_IN","SIGNED_OUT","INITIAL_SESSION","TOKEN_REFRESHED"].includes(event))return;
+  // A late empty initial notification must not undo a successful sign-in/refresh.
+  if(event==="INITIAL_SESSION"&&!next&&journalAuth.sessionSeen)return;
+  journalAuth.sessionSeen=!!next;journalAuth.pendingPositive=!!next;
+  const epoch=++journalAuth.epoch;
+  setTimeout(()=>{
+    if(client!==authClient||epoch!==journalAuth.epoch)return;
+    journalAuth.pendingPositive=false;applyJournalSession(next);
+  },0);
+}
+function setupJournalAuth(authClient,restoreTimeout=10000) {
+  journalAuth.subscription?.unsubscribe();
+  journalAuth.epoch++;journalAuth.request=null;journalAuth.latestRequest=null;
+  journalAuth.sessionSeen=false;journalAuth.pendingPositive=false;
+  const result=authClient.auth.onAuthStateChange((event,next)=>handleJournalAuthEvent(authClient,event,next));
+  journalAuth.subscription=result?.data?.subscription||null;
+  void restoreJournalSession(restoreTimeout);
+}
+function recoverJournalOnReturn() {
+  if(!document.hidden&&(!session||$("journal").hidden))void restoreJournalSession();
+}
+window.addEventListener("pageshow",recoverJournalOnReturn);
+window.addEventListener("focus",recoverJournalOnReturn);
+window.addEventListener("online",recoverJournalOnReturn);
+document.addEventListener("visibilitychange",recoverJournalOnReturn);
+
 async function start() {
   $("filter-panel").open = false;
   if (!window.supabase) {
@@ -4412,28 +4534,7 @@ async function start() {
       },
     },
   });
-  const authClient = client;
-  const restoreTimeout = setTimeout(() => {
-    if (client !== authClient || session) return;
-    finishLoginRestore();
-    loginMessage("Restoring your session is taking longer than expected. You can retry here or sign in.", true);
-    const retry = document.createElement("button");
-    retry.type = "button";
-    retry.textContent = "Retry opening journal";
-    retry.onclick = () => location.reload();
-    $("login-status").append(" ", retry);
-  }, 12000);
-  authClient.auth.onAuthStateChange((event, next) => {
-    if (client !== authClient) return;
-    clearTimeout(restoreTimeout);
-    // Leave the auth callback before making further Supabase requests.
-    if (["SIGNED_IN", "SIGNED_OUT", "INITIAL_SESSION"].includes(event)) {
-      setTimeout(() => {
-        if (client === authClient) setSession(next);
-      }, 0);
-    }
-    if (event === "TOKEN_REFRESHED") session = next;
-  });
+  setupJournalAuth(client);
 }
 
 function setupHomeAlbum() {
@@ -4567,6 +4668,10 @@ $("trip-edit-check-sync").onclick=async()=>{
   } finally {$("trip-edit-check-sync").disabled=false;}
 };
 
+$("fish-remove-confirm").onclick=()=>void setFishRemoved(true);
+$("fish-remove-cancel").onclick=()=>{if(!fishRemovalState.saving)resetFishRemoval(false);};
+$("fish-remove-undo").onclick=()=>void setFishRemoved(false);
+$("fish-remove").addEventListener("cancel",event=>{event.preventDefault();if(!fishRemovalState.saving)resetFishRemoval(false);});
 $("fish-edit-form").addEventListener("submit",saveFishEdit);
 $("fish-edit-close").onclick=resetFishEditor;
 $("fish-edit").addEventListener("cancel",event=>{event.preventDefault();if(!fishEditState.saving)resetFishEditor();});
